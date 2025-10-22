@@ -91,8 +91,8 @@ update_crisis_dictionary <- function(crisis_df_filtered, new_keywords_to_add) {
   
   # Convert the final data frame to a quanteda dictionary
   crisis_list_final <- crisis_df_final |> 
-    split(f = .$Main_Category) |> 
-    map(~ .x %>% split(f = .$Primary_Theme) |> 
+    split(f = crisis_df_final$Main_Category) |> 
+    map(~ .x |>  split(f = crisis_df_final$Primary_Theme) |> 
           map(~ .$Keyword_Lemma))
   
   crisis_dict_final <- dictionary(crisis_list_final)
