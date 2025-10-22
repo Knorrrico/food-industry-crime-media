@@ -257,8 +257,8 @@ new_keywords_to_add <- tribble(
 
 # Update the crisis dictionary with new keywords
 final_dictionary <- update_crisis_dictionary(
-  crisis_df_filtered = refined_results$data_frame,
-  new_keywords_tibble = new_keywords_to_add
+  refined_results$filtered_dataframe, 
+  new_keywords_to_add
 )
 
 # 08-create_gold_standard.R - Create a gold standard dataset through interactive coding ====
@@ -268,11 +268,25 @@ source("script/08-create_gold_standard.R")
 toks_sample <- tokens_sample(main_corpus_processed$tokens, size = 400, replace = FALSE)
 sample_doc_ids <- docnames(toks_sample)
 
+scandal_themes_list <- final_dictionary$dataframe |>
+  filter(Main_Category == "Scandal") |>
+  pull(Primary_Theme) |>
+  unique() |>
+  sort()
+
+# Extract unique themes for Disaster
+disaster_themes_list <- final_dictionary$dataframe |>
+  filter(Main_Category == "Disaster") |>
+  pull(Primary_Theme) |>
+  unique() |>
+  sort()
+
 # Run interactive coding
 gold_standard_df <- perform_interactive_coding(
-  corpus = corpus_food,
+  corpus = main_corpus_processed$corpus,
   sample_doc_ids = sample_doc_ids,
-  dictionary_df = final_dictionary_df
+  scandal_themes_list = scandal_themes_list,  
+  disaster_themes_list = disaster_themes_list 
 )
 # write_csv(gold_standard_df, "data/gold_standard_coded.csv")
 
