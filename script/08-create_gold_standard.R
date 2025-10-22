@@ -1,4 +1,3 @@
-# Create a gold standard dataset through interactive coding of sampled articles
 perform_interactive_coding <- function(corpus,
                                        sample_doc_ids,
                                        scandal_themes_list,
@@ -7,6 +6,7 @@ perform_interactive_coding <- function(corpus,
   coding_results <- list()
   total_docs <- length(sample_doc_ids)
   cat(paste0("Starting interactive coding for ", total_docs, " articles...\n"))
+  cat("Press '0' or 'Esc' at any prompt to terminate the process.\n")
   
   # Loop through each document ID in the sample
   for (i in 1:total_docs) {
@@ -32,14 +32,16 @@ perform_interactive_coding <- function(corpus,
       title = "1. Is this article about a 'Crisis' or is it 'Reference'?"
     )
     
-    # Process only if a valid choice was made (not 0)
+    # Process choice
     if (main_class_choice > 0) {
       main_class <- switch(main_class_choice, "Crisis", "Reference", "SKIP")
     } else {
-      main_class <- "SKIP" # Treat escape/cancel as SKIP
+      # User pressed 0 or cancelled
+      cat("\nCoding process terminated by user.\n")
+      break # Exit the for loop
     }
     
-    #  Crisis Main Category (if applicable)
+    # Crisis Main Category (if applicable)
     if (!is.na(main_class) && main_class == "Crisis") {
       main_cat_choice <- menu(
         choices = c("Scandal", "Disaster", "Miscellaneous"),
@@ -47,6 +49,10 @@ perform_interactive_coding <- function(corpus,
       )
       if (main_cat_choice > 0) {
         main_category <- switch(main_cat_choice, "Scandal", "Disaster", "Miscellaneous")
+      } else {
+        # User pressed 0 or cancelled
+        cat("\nCoding process terminated by user.\n")
+        break # Exit the for loop
       }
     }
     
@@ -54,10 +60,22 @@ perform_interactive_coding <- function(corpus,
     if (!is.na(main_category)) {
       if (main_category == "Scandal") {
         theme_choice <- menu(choices = scandal_themes_list, title = "\n3. Which 'Scandal' Theme best fits?")
-        if (theme_choice > 0) primary_theme <- scandal_themes_list[theme_choice]
+        if (theme_choice > 0) {
+          primary_theme <- scandal_themes_list[theme_choice]
+        } else {
+          # User pressed 0 or cancelled
+          cat("\nCoding process terminated by user.\n")
+          break # Exit the for loop
+        }
       } else if (main_category == "Disaster") {
         theme_choice <- menu(choices = disaster_themes_list, title = "\n3. Which 'Disaster' Theme best fits?")
-        if (theme_choice > 0) primary_theme <- disaster_themes_list[theme_choice]
+        if (theme_choice > 0) {
+          primary_theme <- disaster_themes_list[theme_choice]
+        } else {
+          # User pressed 0 or cancelled
+          cat("\nCoding process terminated by user.\n")
+          break # Exit the for loop
+        }
       } else if (main_category == "Miscellaneous") {
         primary_theme <- "Miscellaneous"
       }
