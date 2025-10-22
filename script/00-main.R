@@ -1,7 +1,7 @@
 # Install packages if not already installed ====
 # install.packages(c("tidyverse", "furrr", "stringr", "data.table", "quanteda", 
 #                    "quanteda.textstats", "quanteda.textplots", "lubridate", 
-#                    "lexicon"))
+#                    "lexicon", "tibble", "yardstick"))
 
 # Load required packages ====
 library(tidyverse)
@@ -52,14 +52,14 @@ input_path_lc_data <- "data/raw/LC_reference/"
 output_path_articles <- "data/reconstructed_LC_articles.csv"
 
 # Load data (remove after testing finished pipeline)
-#data_articles       <- read_csv("data/food_industry_articles.csv")
-#crisis_df           <- read_csv("data/crisis_keywords_init.csv")
-#reconstructed_texts <- read.csv("data/reconstructed_LC_articles.csv")
+data_articles       <- read_csv("data/food_industry_articles.csv")
+crisis_df           <- read_csv("data/crisis_keywords_init.csv")
+reconstructed_texts <- read.csv("data/reconstructed_LC_articles.csv")
 #dfm_external_news   <- read_rds("data/dfm_external_news.rds")
 #dfm_external_sample <- read_rds("data/dfm_external_sample.rds")
 #crisis_df_lemma    <- read_csv("data/crisis_keywords_lemma.csv")
-#toks_food_lemma    <- read_rds("data/toks_food_lemma.rds")
-#toks_ref_lemma     <- read_rds("data/toks_ref_lemma.rds")
+toks_food_lemma    <- read_rds("data/toks_food_lemma.rds")
+toks_ref_lemma     <- read_rds("data/toks_ref_lemma.rds")
 # dfm_ref <- dfm(toks_ref_lemma)
 # dfm_food <- dfm(toks_food_lemma)         
 # dfm_crisis <- dfm(toks_crisis)     
@@ -156,7 +156,7 @@ source("script/06-refine_dictionary.R")
 # Run the analysis function on your initial dictionary
 initial_analysis <- analyze_keyword_hits(
   tokens_object = main_corpus_processed$tokens,
-  dictionary_object = crisis_dictionary
+  dictionary_object = crisis_dictionary$dictionary
 )
 
 # Define keywords to remove based on initial analysis
@@ -353,5 +353,8 @@ fully_refined_dictionary_results <- refine_final_dictionary(
 )
 
 #write_csv(fully_refined_dictionary_results$dataframe, "data/production_dictionary.csv")
+
+# 12-Semi-supervised_LDA.R - Semi-supervised topic modeling with LDA ====
+source("script/12-Semi-supervised_TM.R")
 
 
