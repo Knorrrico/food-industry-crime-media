@@ -288,7 +288,7 @@ gold_standard_df <- perform_interactive_coding(
   scandal_themes_list = scandal_themes_list,  
   disaster_themes_list = disaster_themes_list 
 )
-kf
+
 # write_csv(gold_standard_df, "data/gold_standard_coded_1.csv")
 
 # 09-validate_dictionary.R - Validate the crisis keywords dictionary ====
