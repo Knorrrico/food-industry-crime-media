@@ -81,6 +81,7 @@ refine_dictionary_and_subset <- function(lemmatized_keywords_df, tokens_object, 
     refined_dictionary = crisis_dict_filtered,
     crisis_tokens = toks_crisis_refined,
     scandal_tokens = toks_scandal,
-    disaster_tokens = toks_disaster
+    disaster_tokens = toks_disaster,
+    filtered_dataframe = crisis_df_filtered
   ))
 }

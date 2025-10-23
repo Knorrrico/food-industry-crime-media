@@ -288,7 +288,8 @@ gold_standard_df <- perform_interactive_coding(
   scandal_themes_list = scandal_themes_list,  
   disaster_themes_list = disaster_themes_list 
 )
-# write_csv(gold_standard_df, "data/gold_standard_coded.csv")
+
+# write_csv(gold_standard_df, "data/gold_standard_coded_1.csv")
 
 # 09-validate_dictionary.R - Validate the crisis keywords dictionary ====
 source("script/09-validate_dictionary.R")
@@ -370,5 +371,3 @@ fully_refined_dictionary_results <- refine_final_dictionary(
 
 # 12-Semi-supervised_LDA.R - Semi-supervised topic modeling with LDA ====
 source("script/12-Semi-supervised_TM.R")
-
-test

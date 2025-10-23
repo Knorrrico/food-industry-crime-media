@@ -19,7 +19,7 @@ perform_interactive_coding <- function(corpus,
     cat("\n\n------------------------------------------------------------\n")
     cat(paste0("--- Document ", i, " of ", total_docs, " (ID: ", current_doc_id, ") ---\n\n"))
     cat("HEADLINE: ", headline, "\n\n")
-    cat("BODY (first 4000 characters):\n", str_trunc(text_body, 4000), "\n\n")
+    cat("BODY (first 5000 characters):\n", str_trunc(text_body, 5000), "\n\n")
     
     # Hierarchical coding prompts
     main_class <- NA_character_
