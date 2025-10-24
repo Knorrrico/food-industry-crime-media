@@ -19,30 +19,30 @@ classify_documents_with_dictionary <- function(tokens_object, dictionary_object)
   }
   
   lookup_df <- quanteda::convert(dfm_lookup, to = "data.frame") |>
-    tibble::as_tibble() |>
-    dplyr::rename(doc_id = doc_id) |>
-    tidyr::pivot_longer(!doc_id, names_to = "key", values_to = "count") |>
-    dplyr::filter(count > 0)
+    as_tibble() |>
+    rename(doc_id = doc_id) |>
+    pivot_longer(!doc_id, names_to = "key", values_to = "count") |>
+    filter(count > 0)
   
   classification_df <- lookup_df |>
-    dplyr::group_by(doc_id) |>
-    dplyr::arrange(desc(count)) |>
-    dplyr::slice(1) |>
-    dplyr::ungroup() |>
-    tidyr::separate(
+    group_by(doc_id) |>
+    arrange(desc(count)) |>
+    slice(1) |>
+    ungroup() |>
+    separate(
       key,
       into = c("dict_main_category", "dict_primary_theme", "dict_keyword_type"),
       sep = "\\.",
       fill = "right",
       remove = FALSE
     ) |>
-    dplyr::mutate(dict_class = "Crisis") |>
-    dplyr::select(doc_id, dict_class, dict_main_category, dict_primary_theme, dict_keyword_type)
+    mutate(dict_class = "Crisis") |>
+    select(doc_id, dict_class, dict_main_category, dict_primary_theme, dict_keyword_type)
   
   all_docs <- tibble::tibble(doc_id = docnames(tokens_object))
   full_classification <- all_docs |>
-    dplyr::left_join(classification_df, by = "doc_id") |>
-    dplyr::mutate(dict_class = ifelse(is.na(dict_class), "Reference", dict_class))
+    left_join(classification_df, by = "doc_id") |>
+    mutate(dict_class = ifelse(is.na(dict_class), "Reference", dict_class))
   
   cat("--- Classification complete. ---\n")
   return(full_classification)
