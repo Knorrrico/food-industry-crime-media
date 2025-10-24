@@ -1,5 +1,5 @@
 # Perform validation and identify errors
-perform_binary_validation <- function(tokens_object, gold_standard_df, dictionary_object, N_min = 2) {
+perform_binary_validation <- function(tokens_object, gold_standard_df, dictionary_object, N_min = 1) {
   
   cat("--- Running binary validation with minimum hits =", N_min, "---\n")
   
