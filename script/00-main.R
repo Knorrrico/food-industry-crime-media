@@ -18,7 +18,7 @@ library(seededlda)
 
 
 
-# # External dependencie. ====
+# # External dependency ====
 # # (For reproducibility. commented out by default, data files are included in the repo)
 # # Script calls pandoc. Make sure it is installed and available in your system PATH.
 # 
@@ -180,12 +180,12 @@ source("script/07-keyness_analysis.R")
 # Prepare data partitions for keyness and collocation analysis
 toks_all <- main_corpus_processed$tokens
 
-crisis_corpora <- prepare_corpus_subsets(toks_all, refined_results$subsets$crisis)
-scandal_corpora <- prepare_corpus_subsets(toks_all, refined_results$subsets$scandal)
-disaster_corpora <- prepare_corpus_subsets(toks_all, refined_results$subsets$disaster)
+crisis_corpora <- prepare_corpus_subsets(toks_all, refined_results$crisis_tokens)
+scandal_corpora <- prepare_corpus_subsets(toks_all, refined_results$scandal_tokens)
+disaster_corpora <- prepare_corpus_subsets(toks_all, refined_results$disaster_tokens)
 
-dfm_scandal <- dfm(refined_results$subsets$scandal)
-dfm_disaster <- dfm(refined_results$subsets$disaster)
+dfm_scandal <- dfm(refined_results$scandal_tokens)
+dfm_disaster <- dfm(refined_results$disaster_tokens)
 
 # Run keyness analysis between scandal and disaster corpora
 keyness_results <- list()
@@ -294,7 +294,11 @@ gold_standard_df <- perform_interactive_coding(
 
 # 09-validate_dictionary.R - Validate the crisis keywords dictionary ====
 source("script/09-validate_dictionary.R")
-gold_standard_df <-  read_csv("data/gold_standard_coded_5.csv")
+# and
+# 10-error_analysis.R - Perform error analysis and make final adjustments ====
+source("script/10-identify_errors.R")
+
+gold_standard_df <-  read_csv("data/gold_standard_coded.csv")
 
 # Classify documents using the final dictionary
 dictionary_classification <- classify_documents_with_dictionary(
@@ -308,23 +312,6 @@ classification_results <- evaluate_dictionary_performance(
   gold_standard_df = gold_standard_df
 )
 
-# Minimum 2 hits to classify as 'Crisis'
-fp_docs <- error_details |>
-  filter(manual_class == "Reference" & dict_hit == TRUE) |>
-  pull(doc_id)
-
-fp_dfm <- tokens_fp |>
-  dfm() |>
-  dfm_select(pattern = refined_crisis_dictionary$dictionary, selection = "keep")
-
-fp_keyword_freq <- colSums(fp_dfm) |>
-  sort(decreasing = TRUE)  
-
-results_n2 <- perform_binary_validation(main_corpus_processed$tokens, gold_standard_df, crisis_dictionary$dictionary, N_min = 2)
-
-# 10-error_analysis.R - Perform error analysis and make final adjustments ====
-source("script/10-identify_errors.R")
-
 # Run error analysis to identify false positives
 error_analysis_results <- perform_binary_validation(
   tokens_object = main_corpus_processed$tokens,
@@ -334,6 +321,20 @@ error_analysis_results <- perform_binary_validation(
 
 # Gather false positive documents
 error_details <- error_analysis_results$details
+
+# Minimum 2 hits to classify as 'Crisis'
+fp_docs <- error_details |>
+  filter(manual_class == "Reference" & dict_hit == TRUE) |>
+  pull(doc_id)
+
+fp_dfm <- tokens_fp |>
+  dfm() |>
+  dfm_select(pattern = crisis_dictionary$dictionary, selection = "keep")
+
+fp_keyword_freq <- colSums(fp_dfm) |>
+  sort(decreasing = TRUE)  
+
+results_n2 <- perform_binary_validation(main_corpus_processed$tokens, gold_standard_df, crisis_dictionary$dictionary, N_min = 2)
 
 fp_docs <- error_details |> filter(dict_hit == TRUE & is_relevant == 0) |> pull(doc_id)
 
@@ -364,15 +365,23 @@ fn_docs_df <- main_corpus_processed$cleaned_df |>
 source("script/11-update_dictionary.R")
 
 # Low-precision terms identified in the false positive analysis
+
 terms_to_remove <- c(
-  "police", "charge", "charges", "palm oil", "supply chain", "violence",
-  "drought", "law", "animal welfare", "antitrust", "compliance", "influence",
-  "petition", "injury", "landfill", "container", "inspection", "settlement",
-  "sue", "victim", "hygiene", "penalty", "explosion", "conflict", "fine",
-  "public health", "court", "climate change", "carbon footprint", "accident",
-  "attorney", "flooding", "shortage", "justice", "lawsuit", "methane", "scandal",
-  "pandemic", "emission", "logistic"
+  "police", "charge", "charges", "supply chain", 
+  "violence","drought", "law", "animal welfare",
+  "antitrust", "influence","petition", "injury", 
+  "landfill", "container", "settlement","sue", "victim", 
+  "hygiene", "penalty", "explosion", "conflict", "fine",
+  "public health", "court", "climate change", "carbon footprint",
+  "accident", "attorney", "flooding", "shortage", 
+  "justice", "lawsuit", "methane", "scandal",
+  "pandemic", "emission", "logistic", 
+  "contamination", "toxin", "leak", "spoilage",
+  "fatality", "inspection", "compliance", "palm oil",
+  "ethical", "greenpeace", "ngo", "peta"
 )
+
+
 
 # Improved and more precise keywords to add
 improved_terms_df <- tribble(
@@ -393,6 +402,22 @@ improved_terms_df <- tribble(
   "retrenched", "Scandal", "Corporate Misconduct", "Event", "retrench",
   "unlawful termination", "Scandal", "Corporate Misconduct", "Legal/Regulatory", "unlawful termination",
   "wage dumping", "Scandal", "Corporate Misconduct", "Concept", "wage dumping"
+  "bacterial contamination", "Scandal", "Corporate Misconduct", "Condition/State", "bacterial contamination",
+  "food contamination", "Scandal", "Corporate Misconduct", "Condition/State", "food contamination",
+  "poor hygiene", "Scandal", "Corporate Misconduct", "Condition/State", "poor hygiene",
+  "food hygiene", "Scandal", "Corporate Misconduct", "Concept", "food hygiene",
+  "failed inspection", "Scandal", "Corporate Misconduct", "Event", "fail inspection",
+  "safety inspection", "Scandal", "Corporate Misconduct", "Event", "safety inspection",
+  "non-compliance", "Scandal", "Corporate Misconduct", "Legal/Regulatory", "non-compliance",
+  "public health risk", "Scandal", "Corporate Misconduct", "Concept", "public health risk",
+  "public health hazard", "Scandal", "Corporate Misconduct", "Concept", "public health hazard",
+  "industrial accident", "Scandal", "Corporate Misconduct", "Event", "industrial accident",
+  "workplace accident", "Scandal", "Corporate Misconduct", "Event", "workplace accident",
+  "antitrust violation", "Scandal", "Corporate Misconduct", "Legal/Regulatory", "antitrust violation",
+  "carbon emission", "Scandal", "Environmental", "Outcome", "carbon emission",
+  "ghg emission", "Scandal", "Environmental", "Outcome", "ghg emission",
+  "methane emission", "Scandal", "Environmental", "Outcome", "methane emission",
+  "palm oil deforestation", "Scandal", "Environmental", "Event", "palm oil deforestation"
 )
 
 refined_crisis_dictionary <- refine_final_dictionary(
@@ -426,27 +451,59 @@ error_details_post <- error_analysis_results$details
 # 12-Semi-supervised_classification.R - Semi-supervised classification with Naive Bayes ====
 source("script/12-semi-supervised-classification.R")
 
+# Train Naive Bayes model on gold standard data
 
-# Execute the naive bayes comparison pipeline
+dfm_all <- dfm(main_corpus_processed$tokens)
+target_levels <- c("Crisis", "Reference")
+gold_data <- error_details_post 
+
+dfm_train <- dfm_subset(
+  dfm_all,
+  docnames(dfm_all) %in% gold_data$doc_id
+)
+
+gold_data_ordered <- gold_data |>
+  filter(doc_id %in% docnames(dfm_train)) |>
+  arrange(match(doc_id, docnames(dfm_train)))
+
+labels_train_factor <- factor(gold_data_ordered$manual_class, levels = target_levels)
+
+
+dfm_train_pruned <- dfm_trim(
+  dfm_train,
+  min_docfreq = 0.01, 
+  max_docfreq = 0.90, 
+  docfreq_type = "prop"
+)
+
+# Use naive bayes classfication on whole corpus
+naive_bayes_model <- textmodel_nb(dfm_train_pruned, labels_train_factor, smooth = 1)
+
+dfm_all_matched <- dfm_match(dfm_all, features = featnames(dfm_train_pruned))
+
+full_predictions <- predict(naive_bayes_model, newdata = dfm_all_matched)
+
+predictions_df <- tibble(
+  doc_id = docnames(dfm_all_matched),
+  model_class = as.character(full_predictions)
+)
+
+# (Optional) Compare Naive Bayes predictions with gold standard
+
 results <- run_naive_bayes_comparison(
   corpus_tokens = main_corpus_processed$tokens,
   gold_data = error_details_post,
-  target_levels = c("Crisis", "Reference"), # Or your specific class names
-  output_filename = "gold_comparison_results.csv"
+  target_levels = target_levels
 )
-
-# Print the results
 print(results$conf_matrix_nb)
 print(results$performance_metrics)
-print(results$agreement_summary)
 
 #write_csv(results$gold_comparison, "data/gold_comparison_nb_dict.csv")
 
 # 13-Semi-supervised_LDA.R - Semi-supervised validation and topic modeling ====
 source("script/13-Semi-supervised_TM.R")
 
-# Create crisis subset based on Naive Bayes predictions
-
+# Erstelle Krisen-Subset basierend auf Naive Bayes Vorhersagen
 crisis_docs <- predictions_df |> 
   filter(model_class == "Crisis") |> 
   pull(doc_id)
@@ -456,26 +513,27 @@ dfm_crisis <- dfm_subset(
   docnames(dfm(main_corpus_processed$tokens)) %in% crisis_docs
 )
 
-# ADJUST THE FREQUNCIES !!!!!!!!!!!!!!!!!!!!!!
-dfm_crisis_trimmed <- dfm_trim(
-  dfm_crisis,
-  min_termfreq = 0.80,
-  termfreq_type = "quantile",
-  max_docfreq = 0.10,
-  docfreq_type = "prop"
+seed_dictionary <- refined_crisis_dictionary$dictionary
+
+cat(paste("Topic Model dictionary created with", length(seed_dictionary), "top-level topics.\n"))
+
+# Run seeded LDA topic modeling using the 2-topic dictionary
+seeded_model <- run_seeded_lda(
+  dfm_target = dfm_crisis,
+  seed_dictionary = seed_dictionary,
+  n_residual_topics = 5,    
+  trim_min_df = 5,          
+  trim_max_df_prop = 0.70   
 )
 
-seed_dictionary <- list(refined_crisis_dictionary$dictionary)
+# Post validation analysis of the seeded LDA model
+print(terms(seeded_model, 10))
 
-# Run seeded LDA topic modeling
+# topic probabilities
+doc_topic_probabilities <- seeded_model$theta
 
-seeded_model <- textmodel_seededlda(
-  dfm_crisis_trimmed,
-  seedlist = seed_dictionary,
-  residual = 
-)
-  
-  
-  
-  
-# 14-keyATM_analysis.R - KeyATM content analysis and visualization ====
+# Primary topic for each document
+doc_primary_topic <- topics(seeded_model)
+
+
+#write.csv(refined_crisis_dictionary$dataframe, "data/weeee.csv", row.names = FALSE)

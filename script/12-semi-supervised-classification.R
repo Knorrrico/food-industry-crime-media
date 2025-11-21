@@ -86,7 +86,7 @@ run_naive_bayes_comparison <- function(corpus_tokens, gold_data,
   cat("Recall:", round(recall, 3), "\n")
   cat("F1-Score:", round(f1, 3), "\n")
   
-  # --- 7️⃣ Combine manual, Naive Bayes, and dictionary results ---
+  # --- Combine manual, Naive Bayes, and dictionary results ---
   cat("\n--- Creating comparison table ---\n")
   
   gold_comparison <- gold_data_ordered |>
