@@ -1,123 +1,70 @@
-# Run naive Bayes classification and compare with dictionary approach
-run_naive_bayes_comparison <- function(corpus_tokens, gold_data,
-                                       target_levels = c("Crisis", "Reference"),
-                                       dfm_trim_min_prop = 0.01,
-                                       dfm_trim_max_prop = 0.90,
-                                       output_filename = "gold_comparison_nb_dict.csv") {
+run_robust_naive_bayes <- function(corpus_tokens, gold_data, n_folds = 5) {
   
-  # Check required libraries
-  if (!requireNamespace("quanteda", quietly = TRUE)) stop("Package 'quanteda' needed.")
-  if (!requireNamespace("quanteda.textmodels", quietly = TRUE)) stop("Package 'quanteda.textmodels' needed.")
-  if (!requireNamespace("dplyr", quietly = TRUE)) stop("Package 'dplyr' needed.")
+  cat("\n=== ROBUST NAIVE BAYES (Multinomial, ", n_folds, "-Fold CV) ===\n")
   
-  cat("\n=== NAIVE BAYES CLASSIFICATION PIPELINE START ===\n")
+  # 1. Prepare Data aligned with Gold Standard
+  toks_gold <- tokens_subset(corpus_tokens, docnames(corpus_tokens) %in% gold_data$doc_id)
   
-  #  Prepare DFM for full corpus
-  cat("\n--- Creating full DFM ---\n")
-  dfm_all <- dfm(corpus_tokens)
+  # Match rows to gold_data labels
+  gold_data_aligned <- gold_data |>
+    filter(doc_id %in% docnames(toks_gold)) |>
+    arrange(match(doc_id, docnames(toks_gold)))
   
-  #  Prepare training subset from gold_dat-
-  cat("\n--- Creating gold-standard training subset from gold_data ---\n")
-  # Ensure only documents present in the gold_data are selected
-  dfm_train <- dfm_subset(
-    dfm_all,
-    docnames(dfm_all) %in% gold_data$doc_id
-  )
+  # Define Labels
+  y_labels <- factor(gold_data_aligned$manual_class, levels = c("Crisis", "Reference"))
   
-  # Ensure the labels vector matches the order of the documents in dfm_train
-  gold_data_ordered <- gold_data |>
-    filter(doc_id %in% docnames(dfm_train)) |>
-    arrange(match(doc_id, docnames(dfm_train)))
+  # 2. Setup Cross-Validation
+  set.seed(1102025)
+  folds <- createFolds(y_labels, k = n_folds, list = TRUE, returnTrain = TRUE)
   
-  if (nrow(gold_data_ordered) != ndoc(dfm_train)) {
-    stop("Document count mismatch between DFM subset and gold data.")
+  cv_results <- data.frame(Fold = integer(), Precision = double(), Recall = double(), F1 = double())
+  
+  # 3. The CV Loop
+  for(i in seq_along(folds)) {
+    train_idx <- folds[[i]]
+    test_idx  <- setdiff(seq_along(y_labels), train_idx)
+    
+    # Create Train/Test Tokens first (to avoid data leakage during trimming)
+    toks_train <- toks_gold[train_idx]
+    toks_test  <- toks_gold[test_idx]
+    y_train    <- y_labels[train_idx]
+    y_test     <- y_labels[test_idx]
+    
+    # Create DFM and Trim based ONLY on Training Data (Simulate real world)
+    # Using your original parameters: min_docfreq = 1%
+    dfm_train <- dfm(toks_train) |>
+      dfm_trim(min_docfreq = 0.01, max_docfreq = 0.90, docfreq_type = "prop") 
+    
+    # Match Test DFM features to Train DFM
+    dfm_test <- dfm(toks_test) |>
+      dfm_match(features = featnames(dfm_train))
+    
+    # Train NB (Multinomial - Default)
+    # This matches your original script's logic
+    nb_model <- textmodel_nb(dfm_train, y_train, smooth = 1) 
+    
+    # Predict
+    preds <- predict(nb_model, newdata = dfm_test)
+    
+    # Metrics
+    cm <- table(Actual = y_test, Predicted = preds)
+    
+    # Safe metric calculation
+    tp <- if("Crisis" %in% rownames(cm) & "Crisis" %in% colnames(cm)) cm["Crisis", "Crisis"] else 0
+    fp <- if("Reference" %in% rownames(cm) & "Crisis" %in% colnames(cm)) cm["Reference", "Crisis"] else 0
+    fn <- if("Crisis" %in% rownames(cm) & "Reference" %in% colnames(cm)) cm["Crisis", "Reference"] else 0
+    
+    prec <- ifelse((tp + fp) > 0, tp / (tp + fp), 0)
+    rec  <- ifelse((tp + fn) > 0, tp / (tp + fn), 0)
+    f1   <- ifelse((prec + rec) > 0, 2 * (prec * rec) / (prec + rec), 0)
+    
+    cv_results <- rbind(cv_results, data.frame(Fold = i, Precision = prec, Recall = rec, F1 = f1))
   }
   
-  labels_train <- gold_data_ordered$manual_class
+  # 4. Final Output
+  avg_metrics <- colMeans(cv_results[,-1])
+  cat("\nAverage Cross-Validation Performance (Multinomial):\n")
+  print(avg_metrics)
   
-  #  Prune features (stabilize model)
-  cat(paste0("\n--- Trimming features (", dfm_trim_min_prop * 100, "% < df < ", dfm_trim_max_prop * 100, "%) ---\n"))
-  dfm_train_pruned <- dfm_trim(
-    dfm_train,
-    min_docfreq = dfm_trim_min_prop,
-    max_docfreq = dfm_trim_max_prop,
-    docfreq_type = "prop"
-  )
-  cat("Remaining features:", nfeat(dfm_train_pruned), "\n")
-  
-  # Train Naive Bayes model
-  cat("\n--- Training Naive Bayes model ---\n")
-  # Ensure labels are factors before training
-  labels_train_factor <- factor(labels_train, levels = target_levels)
-  naive_bayes_model <- textmodel_nb(dfm_train_pruned, labels_train_factor, smooth = 1)
-  
-  #  Predict on gold-standard subset
-  cat("\n--- Predicting on gold-standard subset ---\n")
-  predictions_gold <- predict(naive_bayes_model, dfm_train_pruned)
-  
-  #  Evaluate performance
-  cat("\n--- Evaluating performance ---\n")
-  # Re-factor to ensure correct order for confusion matrix calculation
-  predictions_corrected <- factor(predictions_gold, levels = target_levels)
-  
-  conf_matrix_nb <- table(Actual = labels_train_factor, Predicted = predictions_corrected)
-  cat("\nConfusion Matrix (Naive Bayes):\n")
-  print(conf_matrix_nb)
-  
-  positive_class <- target_levels[1]
-  negative_class <- target_levels[2]
-  
-  # Calculate metrics for the positive class
-  tp <- conf_matrix_nb[positive_class, positive_class]
-  fp <- conf_matrix_nb[negative_class, positive_class]
-  fn <- conf_matrix_nb[positive_class, negative_class]
-  
-  precision <- tp / (tp + fp)
-  recall <- tp / (tp + fn)
-  f1 <- 2 * (precision * recall) / (precision + recall)
-  
-  performance_metrics <- data.frame(
-    Metric = c("Precision", "Recall", "F1-Score"),
-    Value = c(precision, recall, f1)
-  )
-  
-  cat(paste0("\nPerformance Metrics for '", positive_class, "':\n"))
-  cat("Precision:", round(precision, 3), "\n")
-  cat("Recall:", round(recall, 3), "\n")
-  cat("F1-Score:", round(f1, 3), "\n")
-  
-  # --- Combine manual, Naive Bayes, and dictionary results ---
-  cat("\n--- Creating comparison table ---\n")
-  
-  gold_comparison <- gold_data_ordered |>
-    mutate(
-      nb_predicted = predictions_gold,
-      # Assuming dict_hit is boolean (TRUE/FALSE) or binary (1/0)
-      dict_predicted = ifelse(dict_hit == TRUE | dict_hit == 1, positive_class, negative_class)
-    ) |>
-    select(doc_id, manual_class, nb_predicted, dict_hit, dict_predicted)
-  
-  cat("\nPreview of gold sample comparison (15 rows):\n")
-  print(head(gold_comparison, 15))
-  
-  #  show agreement rates
-  agreement_summary <- gold_comparison |>
-    dplyr::mutate(
-      nb_agreement = nb_predicted == manual_class,
-      dict_agreement = dict_predicted == manual_class
-    ) |>
-    dplyr::summarise(
-      nb_agree_rate = mean(nb_agreement, na.rm = TRUE),
-      dict_agree_rate = mean(dict_agreement, na.rm = TRUE)
-    )
-  
-  cat("\nAgreement Summary (Accuracy):\n")
-  print(agreement_summary)
-  
-  return(list(
-    conf_matrix_nb = conf_matrix_nb,
-    performance_metrics = performance_metrics,
-    agreement_summary = agreement_summary,
-    gold_comparison = gold_comparison
-  ))
+  return(cv_results)
 }

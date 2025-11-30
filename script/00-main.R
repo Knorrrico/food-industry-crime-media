@@ -1,7 +1,7 @@
 # Install packages if not already installed ====
 # install.packages(c("tidyverse", "furrr", "stringr", "data.table", "quanteda", 
 #                    "quanteda.textstats", "quanteda.textplots", "lubridate", 
-#                    "lexicon", "tibble", "yardstick"))
+#                    "lexicon", "tibble", "yardstick", "seededlda", "caret"))
 
 # Load required packages ====
 library(tidyverse)
@@ -15,6 +15,7 @@ library(lexicon)
 library(tibble)
 library(yardstick)
 library(seededlda)
+library(caret)
 
 
 
@@ -321,6 +322,8 @@ error_analysis_results <- perform_binary_validation(
 
 # Gather false positive documents
 error_details <- error_analysis_results$details
+fp_docs <- error_details |> filter(dict_hit == TRUE & is_relevant == 0) |> pull(doc_id)
+tokens_fp <- tokens_subset(main_corpus_processed$tokens, docnames(main_corpus_processed$tokens) %in% fp_docs)
 
 # Minimum 2 hits to classify as 'Crisis'
 fp_docs <- error_details |>
@@ -335,10 +338,6 @@ fp_keyword_freq <- colSums(fp_dfm) |>
   sort(decreasing = TRUE)  
 
 results_n2 <- perform_binary_validation(main_corpus_processed$tokens, gold_standard_df, crisis_dictionary$dictionary, N_min = 2)
-
-fp_docs <- error_details |> filter(dict_hit == TRUE & is_relevant == 0) |> pull(doc_id)
-
-tokens_fp <- tokens_subset(main_corpus_processed$tokens, docnames(main_corpus_processed$tokens) %in% fp_docs)
 
 # Analyze keywords in false positives
 fp_frequncy_tble <- analyze_false_positives(
@@ -401,7 +400,7 @@ improved_terms_df <- tribble(
   "price gouging", "Scandal", "Corporate Misconduct", "Concept", "price gouging",
   "retrenched", "Scandal", "Corporate Misconduct", "Event", "retrench",
   "unlawful termination", "Scandal", "Corporate Misconduct", "Legal/Regulatory", "unlawful termination",
-  "wage dumping", "Scandal", "Corporate Misconduct", "Concept", "wage dumping"
+  "wage dumping", "Scandal", "Corporate Misconduct", "Concept", "wage dumping",
   "bacterial contamination", "Scandal", "Corporate Misconduct", "Condition/State", "bacterial contamination",
   "food contamination", "Scandal", "Corporate Misconduct", "Condition/State", "food contamination",
   "poor hygiene", "Scandal", "Corporate Misconduct", "Condition/State", "poor hygiene",
@@ -448,92 +447,39 @@ error_analysis_results <- perform_binary_validation(
 # Gather false positive documents
 error_details_post <- error_analysis_results$details
 
+write.csv(refined_crisis_dictionary$dataframe, "data/crisis_keywords_final.csv", row.names = FALSE)
+
 # 12-Semi-supervised_classification.R - Semi-supervised classification with Naive Bayes ====
 source("script/12-semi-supervised-classification.R")
 
-# Train Naive Bayes model on gold standard data
-
-dfm_all <- dfm(main_corpus_processed$tokens)
-target_levels <- c("Crisis", "Reference")
-gold_data <- error_details_post 
-
-dfm_train <- dfm_subset(
-  dfm_all,
-  docnames(dfm_all) %in% gold_data$doc_id
-)
-
-gold_data_ordered <- gold_data |>
-  filter(doc_id %in% docnames(dfm_train)) |>
-  arrange(match(doc_id, docnames(dfm_train)))
-
-labels_train_factor <- factor(gold_data_ordered$manual_class, levels = target_levels)
-
-
-dfm_train_pruned <- dfm_trim(
-  dfm_train,
-  min_docfreq = 0.01, 
-  max_docfreq = 0.90, 
-  docfreq_type = "prop"
-)
-
-# Use naive bayes classfication on whole corpus
-naive_bayes_model <- textmodel_nb(dfm_train_pruned, labels_train_factor, smooth = 1)
-
-dfm_all_matched <- dfm_match(dfm_all, features = featnames(dfm_train_pruned))
-
-full_predictions <- predict(naive_bayes_model, newdata = dfm_all_matched)
-
-predictions_df <- tibble(
-  doc_id = docnames(dfm_all_matched),
-  model_class = as.character(full_predictions)
-)
-
-# (Optional) Compare Naive Bayes predictions with gold standard
-
-results <- run_naive_bayes_comparison(
+cv_results <- run_robust_naive_bayes(
   corpus_tokens = main_corpus_processed$tokens,
-  gold_data = error_details_post,
-  target_levels = target_levels
+  gold_data = gold_standard_df,
+  n_folds = 5
 )
-print(results$conf_matrix_nb)
-print(results$performance_metrics)
-
-#write_csv(results$gold_comparison, "data/gold_comparison_nb_dict.csv")
 
 # 13-Semi-supervised_LDA.R - Semi-supervised validation and topic modeling ====
 source("script/13-Semi-supervised_TM.R")
 
-# Erstelle Krisen-Subset basierend auf Naive Bayes Vorhersagen
-crisis_docs <- predictions_df |> 
-  filter(model_class == "Crisis") |> 
-  pull(doc_id)
-
-dfm_crisis <- dfm_subset(
-  dfm(main_corpus_processed$tokens),
-  docnames(dfm(main_corpus_processed$tokens)) %in% crisis_docs
+lda_results <- run_tuned_seeded_lda(
+  tokens_object = main_corpus_processed$tokens,
+  classification_df = dictionary_classification, 
+  seed_dictionary = refined_crisis_dictionary$dictionary
 )
 
-seed_dictionary <- refined_crisis_dictionary$dictionary
+# 14-refine_topic_model.R - Empirical Model Refinement ====
+source("script/14-data_driven_TM.R")
 
-cat(paste("Topic Model dictionary created with", length(seed_dictionary), "top-level topics.\n"))
-
-# Run seeded LDA topic modeling using the 2-topic dictionary
-seeded_model <- run_seeded_lda(
-  dfm_target = dfm_crisis,
-  seed_dictionary = seed_dictionary,
-  n_residual_topics = 5,    
-  trim_min_df = 5,          
-  trim_max_df_prop = 0.70   
+# Run the Reseeded Model
+final_tm_results <- run_reseeded_lda(
+  tokens_object = main_corpus_processed$tokens,
+  classification_df = dictionary_classification
 )
 
-# Post validation analysis of the seeded LDA model
-print(terms(seeded_model, 10))
+# Save the FINAL artifacts
+saveRDS(final_tm_results, "data/final_reseeded_model.rds")
+write_csv(final_tm_results$doc_assignments, "data/final_topic_assignments.csv")
+write_csv(final_tm_results$topic_probabilities, "data/final_topic_probabilities.csv")
 
-# topic probabilities
-doc_topic_probabilities <- seeded_model$theta
-
-# Primary topic for each document
-doc_primary_topic <- topics(seeded_model)
-
-
-#write.csv(refined_crisis_dictionary$dataframe, "data/weeee.csv", row.names = FALSE)
+# Quick Inspection of the new topology
+print(final_tm_results$model)
