@@ -16,6 +16,10 @@ library(tibble)
 library(yardstick)
 library(seededlda)
 library(caret)
+library(jtools)
+library(broom)
+library(ggstance)
+library(igraph)
 
 
 
@@ -83,7 +87,7 @@ patch_rtf_apostrophe_errors(input_dir = rtf_raw_input_dir,
                             output_dir = rtf_clean_output_dir)
 
 # 02-convert_files.R - Convert RTF files to plain text ====
-source("script/convert_files.R")
+source("script/02-convert_files.R")
 
 # Define paths for conversion function
 rtf_input_dir   <- "data/rtf"
@@ -380,8 +384,6 @@ terms_to_remove <- c(
   "ethical", "greenpeace", "ngo", "peta"
 )
 
-
-
 # Improved and more precise keywords to add
 improved_terms_df <- tribble(
   ~Keyword, ~Main_Category, ~Primary_Theme, ~Keyword_Type, ~Keyword_Lemma,
@@ -447,10 +449,10 @@ error_analysis_results <- perform_binary_validation(
 # Gather false positive documents
 error_details_post <- error_analysis_results$details
 
-write.csv(refined_crisis_dictionary$dataframe, "data/crisis_keywords_final.csv", row.names = FALSE)
+#write.csv(refined_crisis_dictionary$dataframe, "data/crisis_keywords_final.csv", row.names = FALSE)
 
 # 12-Semi-supervised_classification.R - Semi-supervised classification with Naive Bayes ====
-source("script/12-semi-supervised-classification.R")
+source("script/12-semi-supervised_classification.R")
 
 cv_results <- run_robust_naive_bayes(
   corpus_tokens = main_corpus_processed$tokens,
@@ -461,13 +463,17 @@ cv_results <- run_robust_naive_bayes(
 # 13-Semi-supervised_LDA.R - Semi-supervised validation and topic modeling ====
 source("script/13-Semi-supervised_TM.R")
 
-lda_results <- run_tuned_seeded_lda(
+lda_theme_results <- run_theme_seeded_lda(
   tokens_object = main_corpus_processed$tokens,
-  classification_df = dictionary_classification, 
-  seed_dictionary = refined_crisis_dictionary$dictionary
+  classification_df = dictionary_classification,
+  keywords_df = refined_crisis_dictionary$dataframe 
 )
 
-# 14-refine_topic_model.R - Empirical Model Refinement ====
+# Save
+#saveRDS(lda_theme_results, "data/final_theme_model.rds")
+#write_csv(lda_theme_results$doc_assignments, "data/final_theme_assignments.csv")
+
+# 14-data_driven_TM.R - Data-driven Reseeded Topic Modeling ====
 source("script/14-data_driven_TM.R")
 
 # Run the Reseeded Model
@@ -477,9 +483,40 @@ final_tm_results <- run_reseeded_lda(
 )
 
 # Save the FINAL artifacts
-saveRDS(final_tm_results, "data/final_reseeded_model.rds")
-write_csv(final_tm_results$doc_assignments, "data/final_topic_assignments.csv")
-write_csv(final_tm_results$topic_probabilities, "data/final_topic_probabilities.csv")
+#saveRDS(final_tm_results, "data/final_reseeded_model.rds")
+#write_csv(final_tm_results$doc_assignments, "data/final_topic_assignments.csv")
+#write_csv(final_tm_results$topic_probabilities, "data/final_topic_probabilities.csv")
 
 # Quick Inspection of the new topology
 print(final_tm_results$model)
+
+# 15-topic_analysis_and_viz.R - Temporal and Descriptive Analysis (Post-2008) ====
+source("script/15-topic_analysis_and_viz.R")
+
+company_fingerprint <- analysis_df |>
+  filter(source_group %in% c("nestle s.a.", "danone", "unilever plc","coca-cola co.","mondelez international","pepsico inc.","general mills inc.")) |> # Adjust names based on your data
+  count(source_group, topic_label) |>
+  group_by(source_group) |>
+  mutate(share = n / sum(n))
+
+ggplot(company_fingerprint, aes(x = topic_label, y = share, fill = source_group)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  coord_flip() +
+  labs(title = "The Corporate Fingerprint: Framing Differences")
+
+#15b-advanced_deep_dives.R - Corporate Fingerprints & Hegemonic Repair ====
+source("script/15b-advanced_deep_dives.R")
+
+
+# 16-inferential_analysis.R - The "Why" Question ====
+source("script/16-inferential_analysis.R")
+
+# Run the regression
+reg_results <- run_inferential_stats(
+  tokens_object = main_corpus_processed$tokens,
+  topic_assignments = final_tm_results$doc_assignments,
+  metadata_df = main_corpus_processed$cleaned_df
+)
+
+# 17-semantic_network_analysis.R - Semantic Network Analysis ====
+source("script/17-semantic_network.R")

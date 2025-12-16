@@ -1,54 +1,87 @@
-run_seeded_lda <- function(dfm_target,
-                           seed_dictionary,
-                           n_residual_topics = 5,
-                           trim_min_df = 5,
-                           trim_max_df_prop = 0.70,
-                           alpha = 0.1,
-                           beta = 0.1) {
+run_theme_seeded_lda <- function(tokens_object, classification_df, keywords_df) {
   
-  if (!requireNamespace("quanteda", quietly = TRUE)) stop("Package 'quanteda' needed.")
-  if (!requireNamespace("seededlda", quietly = TRUE)) stop("Package 'seededlda' needed.")
+  cat("\n=== STARTING THEME-BASED SEEDED LDA ===\n")
   
-  cat("--- Starting Seeded LDA Model ---\n")
-  cat("Original DFM dimensions:", ndoc(dfm_target), "docs,", nfeat(dfm_target), "features.\n")
-  
-  min_freq_type <- if (trim_min_df < 1) "prop" else "count"
-  
+  # PREPARE THE SEED DICTIONARY 
 
-  dfm_trimmed_min <- dfm_trim(
-    dfm_target,
-    min_docfreq = trim_min_df,
-    docfreq_type = min_freq_type
+  
+  cat("Refining Seed Taxonomy...\n")
+  
+  seeds_refined <- keywords_df |>
+    mutate(
+      Seed_Topic = case_when(
+        # MERGE 1: Political + Ethical -> "Social_Institutional"
+        Primary_Theme %in% c("Political", "Ethical") ~ "Social_Institutional",
+        
+        # MERGE 2: Biological + Natural -> "Ecological_Shock"
+        Primary_Theme %in% c("Biological", "Natural") ~ "Ecological_Shock",
+        
+        # RENAME: Corporate Misconduct -> "Organizational_Deviance"
+        Primary_Theme == "Corporate Misconduct" ~ "Organizational_Deviance",
+        
+        # KEEP OTHERS AS IS
+        TRUE ~ Primary_Theme
+      )
+    ) |>
+    # Remove duplicates that might occur after merging
+    distinct(Seed_Topic, Keyword_Lemma)
+  
+  # Print the new balance of seeds
+  print(table(seeds_refined$Seed_Topic))
+  
+  # Create the dictionary object
+  seed_list <- split(seeds_refined$Keyword_Lemma, seeds_refined$Seed_Topic)
+  seed_dictionary <- dictionary(seed_list)
+  
+  # SUBSET CORPUS (CRISIS DOCS ONLY)
+  # Filter for documents classified as 'Crisis' by your Dictionary logic
+  crisis_doc_ids <- classification_df |> 
+    filter(dict_class == "Crisis") |> 
+    pull(doc_id)
+  
+  cat(paste0("\nModeling ", length(crisis_doc_ids), " documents identified as Crisis.\n"))
+  
+  toks_crisis <- tokens_subset(tokens_object, docnames(tokens_object) %in% crisis_doc_ids)
+  
+  # DFM CREATION & CLEANING
+  industry_stopwords <- c(
+    "food", "product", "products", "company", "companies", 
+    "market", "industry", "consumer", "consumers", "customer",
+    "report", "reported", "said", "say", "stated", "according",
+    "year", "years", "time", "group", "business", "global",
+    "price", "prices", "sales"
   )
   
-  cat("DFM dimensions after min_docfreq trim:", ndoc(dfm_trimmed_min), "docs,", nfeat(dfm_trimmed_min), "features.\n")
+  dfm_tm <- dfm(toks_crisis) |>
+    dfm_remove(stopwords("en")) |>
+    dfm_remove(industry_stopwords) |>
+    # Trim extremes to focus on specific frames
+    dfm_trim(min_docfreq = 0.01, max_docfreq = 0.25, docfreq_type = "prop") 
   
-
-  dfm_trimmed <- dfm_trim(
-    dfm_trimmed_min, 
-    max_docfreq = trim_max_df_prop,
-    docfreq_type = "prop" 
-  )
+  if(nfeat(dfm_tm) == 0) stop("DFM empty after trimming. Relax trim parameters.")
   
-  cat("Trimmed DFM dimensions (final):", ndoc(dfm_trimmed), "docs,", nfeat(dfm_trimmed), "features.\n")
+  # RUN SEEDED LDA
   
-  if (nfeat(dfm_trimmed) == 0) {
-    stop("DFM trimming resulted in 0 features. Check trim parameters.")
-  }
-  
-
-  cat(paste0("Running model with ", length(seed_dictionary), " seed topics and ",
-             n_residual_topics, " residual topics...\n"))
-  
-  model <- textmodel_seededlda(
-    dfm_trimmed,
+  cat("Running seeded LDA with refined themes...\n")
+  slda_model <- textmodel_seededlda(
+    dfm_tm,
     dictionary = seed_dictionary,
-    residual = n_residual_topics,
-    alpha = alpha,
-    beta = beta,
+    residual = 5, 
+    max_iter = 2000,
     verbose = TRUE
   )
   
-  cat("--- Seeded LDA Model complete. ---\n")
-  return(model)
+  # EXTRACT & SAVE
+  cat("\nTop Terms per Theme:\n")
+  print(terms(slda_model, n = 15))
+  
+  # Assign dominant topic
+  doc_topics <- topics(slda_model)
+  results_df <- tibble(doc_id = names(doc_topics), lda_topic = as.character(doc_topics))
+  
+  return(list(
+    model = slda_model,
+    doc_assignments = results_df,
+    seed_stats = table(seeds_refined$Seed_Topic)
+  ))
 }

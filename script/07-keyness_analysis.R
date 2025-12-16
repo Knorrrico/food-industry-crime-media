@@ -30,7 +30,7 @@ run_keyness <- function(target_dfm, reference_dfm, target_name, reference_name) 
   
   # Calculate keyness, adding a frequency ratio with add-one smoothing
   keyness_result <- textstat_keyness(dfm_combined, target = dfm_combined$corpus_group == "target") %>%
-    mutate(freq_ratio = (n_target + 1) / (n_reference + 1)) %>%
+    mutate(freq_ratio = (n_target + 1) / (n_reference + 1)) |> 
     arrange(desc(freq_ratio))
   
   print(head(keyness_result, 20))
@@ -46,13 +46,13 @@ run_collocation_analysis <- function(toks_scandal, toks_disaster) {
   # Calculate and arrange collocations for the scandal corpus
   colloc_scandal <- textstat_collocations(
     toks_scandal, size = 2, min_count = 10, scoring = "lambda"
-  ) %>% 
+  ) |> 
     arrange(-lambda)
   
   # Calculate and arrange collocations for the disaster corpus
   colloc_disaster <- textstat_collocations(
     toks_disaster, size = 2, min_count = 10, scoring = "lambda"
-  ) %>% 
+  ) |> 
     arrange(-lambda)
   
   cat("Top 10 Scandal Collocations:\n")

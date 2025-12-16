@@ -1,12 +1,4 @@
-# 15-topic_analysis_and_viz.R - Temporal and Descriptive Analysis (Post-2008) ====
-# Dependencies: tidyverse, lubridate, ggplot2, data.table
-
-library(tidyverse)
-library(lubridate)
-library(data.table)
-
-# 1. MERGE TOPICS WITH METADATA
-# We need to link the doc_id from the model back to the date/source in data_news
+# MERGE TOPICS WITH METADATA
 
 # Load artifacts if not in environment
 if(!exists("final_tm_results")) final_tm_results <- readRDS("data/final_reseeded_model.rds")
@@ -25,11 +17,11 @@ analysis_df <- main_corpus_processed$cleaned_df |>
     # Create a simplified "Topic Label" for plotting
     topic_label = str_replace_all(final_topic, "_", " ")
   ) |>
-  filter(year >= 2008) # <--- THE CRITICAL CUT-OFF POINT
+  filter(year >= 2008) 
 
 cat(paste0("Analysis restricted to 2008-Present. Total documents: ", nrow(analysis_df), "\n"))
 
-# 2. TABLE 1: TOPIC PREVALENCE
+# TOPIC PREVALENCE
 # Which frames are dominant in the discourse?
 
 topic_counts <- analysis_df |>
@@ -38,9 +30,9 @@ topic_counts <- analysis_df |>
   arrange(desc(n))
 
 print(knitr::kable(topic_counts, digits = 1, caption = "Prevalence of Crisis Frames (2008-2024)"))
-write_csv(topic_counts, "output/table_topic_prevalence.csv")
+#write_csv(topic_counts, "output/table_topic_prevalence.csv")
 
-# 3. VISUALIZATION: FRAMES OVER TIME (The "Agenda Setting" Plot)
+# FRAMES OVER TIME (The "Agenda Setting" Plot)
 
 topic_timeline <- analysis_df |>
   count(month_date, topic_label) |>
@@ -63,15 +55,14 @@ p_vol <- ggplot(topic_timeline, aes(x = month_date, y = n, color = topic_label))
   theme(legend.position = "none")
 
 print(p_vol)
-ggsave("output/fig_topic_evolution_absolute.png", p_vol, width = 12, height = 8)
+#ggsave("output/fig_topic_evolution_absolute.png", p_vol, width = 12, height = 8)
 
 # Plot B: Streamgraph (Share of Voice)
-# This will now look much cleaner without the pre-2008 gap
 p_stream <- ggplot(topic_timeline, aes(x = month_date, y = share, fill = topic_label)) +
   geom_area(alpha = 0.8, color = "white", size = 0.1) +
   scale_y_continuous(labels = scales::percent) +
   theme_minimal() +
-  scale_fill_brewer(palette = "Set2") + # Better color palette for 7 topics
+  scale_fill_brewer(palette = "Set2") + 
   labs(
     title = "The Displacement of Crisis Frames",
     subtitle = "Relative Share of Voice (Agenda Setting)",
@@ -79,9 +70,9 @@ p_stream <- ggplot(topic_timeline, aes(x = month_date, y = share, fill = topic_l
   )
 
 print(p_stream)
-ggsave("output/fig_topic_streamgraph.png", p_stream, width = 12, height = 6)
+#ggsave("output/fig_topic_streamgraph.png", p_stream, width = 12, height = 6)
 
-# 4. SOURCE ANALYSIS: WHO DRIVES WHICH TOPIC?
+# SOURCE ANALYSIS: WHO DRIVES WHICH TOPIC?
 
 top_sources <- analysis_df |> count(source) |> slice_max(n, n = 15) |> pull(source)
 
@@ -104,6 +95,6 @@ p_source <- ggplot(source_heatmap, aes(x = topic_label, y = source, fill = prop)
   )
 
 print(p_source)
-ggsave("output/fig_source_bias.png", p_source, width = 10, height = 8)
+#ggsave("output/fig_source_bias.png", p_source, width = 10, height = 8)
 
 cat("\nAnalysis Complete. Check /output folder for graphs.\n")
