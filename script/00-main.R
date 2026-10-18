@@ -53,98 +53,84 @@ library(igraph)
 # Set seed for reproducibility ====
 set.seed(1102025)
 
-# Define input and output directories and files ====
-csv_output_file       <- "data/foodcrime_articles.csv"
-input_path_lc_data <- "data/raw/LC_reference/"
-output_path_articles <- "data/reconstructed_LC_articles.csv"
+# Pipeline switches ====
+# The raw news exports and the interactive coding are not part of this repository.
+# By default the pipeline starts from the cached intermediate files in data/.
+RUN_PARSING <- FALSE   # TRUE: rebuild the article and reference corpora from raw files (steps 01-04)
+RUN_CODING  <- FALSE   # TRUE: hand-code a new gold standard sample (step 08)
 
-# Load data (remove after testing finished pipeline)
-data_articles       <- read_csv("data/food_industry_articles.csv")
-crisis_df           <- read_csv("data/crisis_keywords_init.csv")
-reconstructed_texts <- read.csv("data/reconstructed_LC_articles.csv")
-#dfm_external_news   <- read_rds("data/dfm_external_news.rds")
-#dfm_external_sample <- read_rds("data/dfm_external_sample.rds")
-#crisis_df_lemma    <- read_csv("data/crisis_keywords_lemma.csv")
-toks_food_lemma    <- read_rds("data/toks_food_lemma.rds")
-toks_ref_lemma     <- read_rds("data/toks_ref_lemma.rds")
-# dfm_ref <- dfm(toks_ref_lemma)
-# dfm_food <- dfm(toks_food_lemma)         
-# dfm_crisis <- dfm(toks_crisis)     
-# dfm_disaster <- dfm(toks_disaster)   
-# dfm_scandal <- dfm(toks_scandal)
-
-# Call each script in sequence
-
-# 01-patch_files.R - Patch RTF files to fix apostrophe encoding issues ====
-source("script/01-patch_files.R")
-
-# Define paths for patching function
-rtf_raw_input_dir  <- "data/raw/rtf" 
+# Input and output files ====
+rtf_raw_input_dir    <- "data/raw/rtf"
 rtf_clean_output_dir <- "data/rtf"
+txt_output_dir       <- "data/txt"
+input_path_lc_data   <- "data/raw/LC_reference/"
+articles_csv         <- "data/food_industry_articles.csv"
+reference_csv        <- "data/reconstructed_LC_articles.csv"
+keywords_csv         <- "data/crisis_keywords_init.csv"
+gold_standard_csv    <- "data/gold_standard_coded.csv"
 
-# Call the patching function
-patch_rtf_apostrophe_errors(input_dir = rtf_raw_input_dir, 
-                            output_dir = rtf_clean_output_dir)
+dir.create("output", showWarnings = FALSE)
 
-# 02-convert_files.R - Convert RTF files to plain text ====
-source("script/02-convert_files.R")
+# Steps 01-04: build the corpora from raw files ====
+if (RUN_PARSING) {
 
-# Define paths for conversion function
-rtf_input_dir   <- "data/rtf"
-txt_output_dir  <- "data/txt"
+  # 01-patch_files.R - Patch RTF files to fix apostrophe encoding issues
+  source("script/01-patch_files.R")
+  patch_rtf_apostrophe_errors(input_dir = rtf_raw_input_dir,
+                              output_dir = rtf_clean_output_dir)
 
-# Call the conversion function
-convert_directory_with_pandoc_debug(rtf_input_dir, txt_output_dir)
+  # 02-convert_files.R - Convert RTF files to plain text
+  source("script/02-convert_files.R")
+  convert_directory_with_pandoc_debug(rtf_clean_output_dir, txt_output_dir)
 
-# 03-parse_files.R - Parse text files to extract structured data ====
-source("script/03-parse_files.R")
+  # 03-parse_files.R - Parse text files to extract structured data
+  source("script/03-parse_files.R")
 
-# Read and parse the converted text files
-txt_files <- list.files(txt_output_dir, pattern = "\\.txt$", full.names = TRUE)
-if (length(txt_files) == 0) stop("no TXT file found: ", txt_output_dir)
+  txt_files <- list.files(txt_output_dir, pattern = "\\.txt$", full.names = TRUE)
+  if (length(txt_files) == 0) stop("no TXT file found: ", txt_output_dir)
 
-plan(multisession)
+  plan(multisession)
 
-articles_list <- future_map(txt_files, function(file_path) {
-  full_text <- paste(readLines(file_path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
-  # Split the full text into individual articles
-  articles <- str_split_1(full_text, "Ende des Dokuments")
-  # Remove very short articles
-  articles <- articles[str_length(trimws(articles)) > 5] 
-  
-  # Repeat the extraction for all articles in the file and combine results
-  parsed_data <- map(articles, extract_elements) |> 
-    bind_rows() |> 
-    # Add source file and group information
-    mutate(
-      source_file = basename(file_path),
-      source_group = basename(file_path) |> 
-        str_remove("\\.txt$") |> 
-        str_remove("\\d+$") |> 
-        str_trim()
+  articles_list <- future_map(txt_files, function(file_path) {
+    full_text <- paste(readLines(file_path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+    # Split the full text into individual articles
+    articles <- str_split_1(full_text, "Ende des Dokuments")
+    # Remove very short articles
+    articles <- articles[str_length(trimws(articles)) > 5]
+
+    # Repeat the extraction for all articles in the file and combine results
+    map(articles, extract_elements) |>
+      bind_rows() |>
+      # Add source file and group information
+      mutate(
+        source_file = basename(file_path),
+        source_group = basename(file_path) |>
+          str_remove("\\.txt$") |>
+          str_remove("\\d+$") |>
+          str_trim()
+      )
+  }, .progress = TRUE)
+
+  plan(sequential)
+
+  data_news <- bind_rows(articles_list) |>
+    filter(!is.na(headline)) |>
+    select(
+      source_group, source_file, date, source, headline, body, length,
+      company, industry, geographic, subject
     )
-  return(parsed_data)
-}, .progress = TRUE)
+  write_csv(data_news, articles_csv)
 
-plan(sequential)
+  # 04-combine_LC_files.R - Combine and clean reconstructed LC articles
+  source("script/04-combine_LC_files.R")
+  reconstructed_articles <- process_and_reconstruct_data(data_path = input_path_lc_data)
+  fwrite(reconstructed_articles, file = reference_csv)
+}
 
-# Combine and save the parsed data
-data_news <- bind_rows(articles_list) |> 
-  filter(!is.na(headline)) |> 
-  
-  select(
-    source_group, source_file, date, source, headline, body, length,
-    company, industry, geographic, subject
-  )
-
-# 04-combine_LC_files.R - Combine and clean reconstructed LC articles ====
-source("script/04-combine_LC_files.R")
-
-reconstructed_articles <- process_and_reconstruct_data(
-  data_path = input_path_lc_data)
-
-# Save the reconstructed articles to CSV
-# fwrite(reconstructed_articles, file = output_path_articles)
+# Load corpora and keyword list ====
+data_articles       <- read_csv(articles_csv)
+crisis_df           <- read_csv(keywords_csv)
+reconstructed_texts <- read.csv(reference_csv)
 
 # 05-preprocess_files.R - Preprocess text data ====
 source("script/05-preprocess_files.R")
@@ -174,7 +160,7 @@ keywords_to_remove <- c(
 
 # Run the refinement function
 refined_results <- refine_dictionary_and_subset(
-  lemmatized_keywords_df = crisis_dictionary$data_frame,
+  lemmatized_keywords_df = crisis_dictionary$dataframe,
   tokens_object = main_corpus_processed$tokens,
   keywords_to_remove = keywords_to_remove
 )
@@ -197,25 +183,25 @@ keyness_results <- list()
 keyness_results$food_vs_ref <- run_keyness(dfm(toks_all), dfm(reference_tokens), "Food", "External Ref")
 keyness_results$crisis_vs_non <- run_keyness(crisis_corpora$target, crisis_corpora$reference, "Crisis", "Non-Crisis")
 keyness_results$scandal_vs_rest <- run_keyness(
-  dfm_remove(scandal_corpora$target, pattern = refined_results$dictionary),
-  dfm_remove(scandal_corpora$reference, pattern = refined_results$dictionary),
+  dfm_remove(scandal_corpora$target, pattern = refined_results$refined_dictionary),
+  dfm_remove(scandal_corpora$reference, pattern = refined_results$refined_dictionary),
   "Scandal", "Rest of Food"
 )
 keyness_results$disaster_vs_rest <- run_keyness(
-  dfm_remove(disaster_corpora$target, pattern = refined_results$dictionary),
-  dfm_remove(disaster_corpora$reference, pattern = refined_results$dictionary),
+  dfm_remove(disaster_corpora$target, pattern = refined_results$refined_dictionary),
+  dfm_remove(disaster_corpora$reference, pattern = refined_results$refined_dictionary),
   "Disaster", "Rest of Food"
 )
 keyness_results$scandal_vs_disaster <- run_keyness(
-  dfm_remove(dfm_scandal, pattern = refined_results$dictionary),
-  dfm_remove(dfm_disaster, pattern = refined_results$dictionary),
+  dfm_remove(dfm_scandal, pattern = refined_results$refined_dictionary),
+  dfm_remove(dfm_disaster, pattern = refined_results$refined_dictionary),
   "Scandal", "Disaster"
 )
 
 # Run collocation analysis within scandal and disaster corpora
 collocation_results <- run_collocation_analysis(
-  toks_scandal = refined_results$subsets$scandal,
-  toks_disaster = refined_results$subsets$disaster
+  toks_scandal = refined_results$scandal_tokens,
+  toks_disaster = refined_results$disaster_tokens
 )
 
 # Keywords to add based on keyness and collocation results ====
@@ -270,40 +256,41 @@ crisis_dictionary <- update_crisis_dictionary(
 # 08-create_gold_standard.R - Create a gold standard dataset through interactive coding ====
 source("script/08-create_gold_standard.R")
 
-# Sample 400 documents for manual coding
-toks_sample <- tokens_sample(main_corpus_processed$tokens, size = 400, replace = FALSE)
-sample_doc_ids <- docnames(toks_sample)
+if (RUN_CODING) {
+  # Sample 400 documents for manual coding
+  toks_sample <- tokens_sample(main_corpus_processed$tokens, size = 400, replace = FALSE)
+  sample_doc_ids <- docnames(toks_sample)
 
-scandal_themes_list <- crisis_dictionary$dataframe |>
-  filter(Main_Category == "Scandal") |>
-  pull(Primary_Theme) |>
-  unique() |>
-  sort()
+  # Extract unique themes for Scandal and Disaster
+  scandal_themes_list <- crisis_dictionary$dataframe |>
+    filter(Main_Category == "Scandal") |>
+    pull(Primary_Theme) |>
+    unique() |>
+    sort()
 
-# Extract unique themes for Disaster
-disaster_themes_list <- crisis_dictionary$dataframe |>
-  filter(Main_Category == "Disaster") |>
-  pull(Primary_Theme) |>
-  unique() |>
-  sort()
+  disaster_themes_list <- crisis_dictionary$dataframe |>
+    filter(Main_Category == "Disaster") |>
+    pull(Primary_Theme) |>
+    unique() |>
+    sort()
 
-# Run interactive coding
-gold_standard_df <- perform_interactive_coding(
-  corpus = main_corpus_processed$corpus,
-  sample_doc_ids = sample_doc_ids,
-  scandal_themes_list = scandal_themes_list,  
-  disaster_themes_list = disaster_themes_list 
-)
-
-#write_csv(gold_standard_df, "data/gold_standard_coded_5.csv")
+  # Run interactive coding; every coded article is appended to the CSV right away
+  gold_standard_df <- perform_interactive_coding(
+    corpus = main_corpus_processed$corpus,
+    sample_doc_ids = sample_doc_ids,
+    scandal_themes_list = scandal_themes_list,
+    disaster_themes_list = disaster_themes_list,
+    save_path = "data/gold_standard_new.csv"  # copy to gold_standard_csv once complete
+  )
+}
 
 # 09-validate_dictionary.R - Validate the crisis keywords dictionary ====
 source("script/09-validate_dictionary.R")
 # and
-# 10-error_analysis.R - Perform error analysis and make final adjustments ====
+# 10-identify_errors.R - Perform error analysis and make final adjustments ====
 source("script/10-identify_errors.R")
 
-gold_standard_df <-  read_csv("data/gold_standard_coded.csv")
+gold_standard_df <- read_csv(gold_standard_csv)
 
 # Classify documents using the final dictionary
 dictionary_classification <- classify_documents_with_dictionary(
@@ -451,8 +438,8 @@ error_details_post <- error_analysis_results$details
 
 #write.csv(refined_crisis_dictionary$dataframe, "data/crisis_keywords_final.csv", row.names = FALSE)
 
-# 12-Semi-supervised_classification.R - Semi-supervised classification with Naive Bayes ====
-source("script/12-semi-supervised_classification.R")
+# 12-supervised_classification.R - Supervised classification with Naive Bayes ====
+source("script/12-supervised_classification.R")
 
 cv_results <- run_robust_naive_bayes(
   corpus_tokens = main_corpus_processed$tokens,
@@ -461,7 +448,7 @@ cv_results <- run_robust_naive_bayes(
 )
 
 # 13-Semi-supervised_LDA.R - Semi-supervised validation and topic modeling ====
-source("script/13-Semi-supervised_TM.R")
+source("script/13-semi-supervised_TM.R")
 
 lda_theme_results <- run_theme_seeded_lda(
   tokens_object = main_corpus_processed$tokens,

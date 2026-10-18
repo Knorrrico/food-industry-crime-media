@@ -29,9 +29,9 @@ perform_binary_validation <- function(tokens_object, gold_standard_df, dictionar
       tn = sum(dict_hit == FALSE & is_relevant == 0)
     ) |>
     mutate(
-      precision = tp / (tp + fp),
-      recall = tp / (tp + fn),
-      f1_score = 2 * (precision * recall) / (precision + recall),
+      precision = if_else(tp + fp > 0, tp / (tp + fp), 0),
+      recall = if_else(tp + fn > 0, tp / (tp + fn), 0),
+      f1_score = if_else(precision + recall > 0, 2 * (precision * recall) / (precision + recall), 0),
       n_sample = tp + fp + fn + tn
     )
   
@@ -58,10 +58,11 @@ perform_binary_validation <- function(tokens_object, gold_standard_df, dictionar
 }
 
 analyze_false_positives <- function(fp_tokens, dictionary_object) {
-  all_keywords <- unlist(dictionary_object) |> unique()
-  
-  dfm_fp <- dfm(fp_tokens) |> 
-    dfm_select(pattern = all_keywords, selection = "keep") 
+  # Compound multi-word keywords first, otherwise they never appear as features
+  dfm_fp <- fp_tokens |>
+    tokens_compound(pattern = dictionary_object) |>
+    dfm() |> 
+    dfm_select(pattern = dictionary_object, selection = "keep") 
   
   keyword_freq <- textstat_frequency(dfm_fp)
   

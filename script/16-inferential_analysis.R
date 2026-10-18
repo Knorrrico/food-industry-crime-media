@@ -18,11 +18,21 @@ run_inferential_stats <- function(tokens_object, topic_assignments, metadata_df)
   
   dict_pol <- data_dictionary_LSD2015
   
-  dfm_sent <- dfm(tokens_object) |>
-    dfm_lookup(dictionary = dict_pol)
+  # Note: negations ("not") are removed with the stopwords in script 05,
+  # so the negated LSD2015 patterns rarely match
+  dfm_sent <- tokens_object |>
+    tokens_lookup(dictionary = dict_pol) |>
+    dfm() |>
+    # keep all four LSD2015 keys as columns, even if one never matches
+    dfm_match(features = names(dict_pol))
   
+  # LSD2015 also has negated keys: "not good" counts as negative, "not bad" as positive
   sentiment_df <- convert(dfm_sent, to = "data.frame") |>
     as_tibble() |>
+    mutate(
+      negative = negative + neg_positive,
+      positive = positive + neg_negative
+    ) |>
     mutate(
       # Standard formula: (Pos - Neg) / Total (Normalized -1 to +1)
       # We add a small epsilon to denominator to prevent division by zero

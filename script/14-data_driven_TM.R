@@ -1,4 +1,4 @@
-run_reseeded_lda <- function(tokens_object, classification_df) {
+run_reseeded_lda <- function(tokens_object, classification_df, seed = 1102025) {
   
   cat("\n=== STARTING STAGE 2: RESEEDED TOPIC MODELING (7 TOPICS) ===\n")
   
@@ -37,7 +37,7 @@ run_reseeded_lda <- function(tokens_object, classification_df) {
                                 "bribe", "fraud", "corruption", "misconduct", "scandal",
                                 "poison", "tainted", "negligence", "listeria"),
     
-    # 7OPERATIONAL CRISIS: Non-deviant business failures
+    # OPERATIONAL CRISIS: Non-deviant business failures
     Operational_Crisis = c("shortage", "halt", "closure", "inflation", 
                            "cost", "price", "delay", "loss", "profit_warning",
                            "bankruptcy", "debt")
@@ -53,14 +53,18 @@ run_reseeded_lda <- function(tokens_object, classification_df) {
     filter(dict_class == "Crisis") |> 
     pull(doc_id)
   
-  toks_crisis <- tokens_subset(tokens_object, docnames(tokens_object) %in% crisis_doc_ids)
+  # Join multi-word seeds written with "_" (e.g. "supply chain" -> "supply_chain")
+  multiword_seeds <- grep("_", unlist(reseeded_list, use.names = FALSE), value = TRUE)
+  
+  toks_crisis <- tokens_subset(tokens_object, docnames(tokens_object) %in% crisis_doc_ids) |>
+    tokens_compound(pattern = phrase(gsub("_", " ", multiword_seeds)))
   
   # DFM CLEANING
   industry_stopwords <- c(
     "food", "product", "products", "company", "companies", 
     "market", "industry", "consumer", "consumers", "customer",
     "report", "reported", "said", "say", "stated", "according",
-    "year", "years", "time", "group", "business", "global",
+    "year", "years", "time", "group", "business",
     "cent", "billion", "million", "quarter", "share", "inc", "corp"
   )
   
@@ -70,11 +74,19 @@ run_reseeded_lda <- function(tokens_object, classification_df) {
     dfm_trim(min_docfreq = 0.01, max_docfreq = 0.25, docfreq_type = "prop") 
   
   cat(paste0("DFM Dimensions: ", nfeat(dfm_tm), " features.\n"))
+
+  # Report seed words that are missing from the DFM (e.g. removed by trimming)
+  missing_seeds <- setdiff(gsub(" ", "_", unlist(seed_dictionary, use.names = FALSE)), featnames(dfm_tm))
+  if (length(missing_seeds) > 0) {
+    message("Seed words not in the DFM (ignored by the model): ",
+            paste(sort(missing_seeds), collapse = ", "))
+  }
   
   # RUN MODEL
   
   cat("Running textmodel_seededlda (Max Iter = 2000)...\n")
   
+  set.seed(seed)
   slda_model <- textmodel_seededlda(
     dfm_tm,
     dictionary = seed_dictionary,

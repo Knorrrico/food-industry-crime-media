@@ -1,4 +1,4 @@
-run_theme_seeded_lda <- function(tokens_object, classification_df, keywords_df) {
+run_theme_seeded_lda <- function(tokens_object, classification_df, keywords_df, seed = 1102025) {
   
   cat("\n=== STARTING THEME-BASED SEEDED LDA ===\n")
   
@@ -41,7 +41,9 @@ run_theme_seeded_lda <- function(tokens_object, classification_df, keywords_df) 
   
   cat(paste0("\nModeling ", length(crisis_doc_ids), " documents identified as Crisis.\n"))
   
-  toks_crisis <- tokens_subset(tokens_object, docnames(tokens_object) %in% crisis_doc_ids)
+  toks_crisis <- tokens_subset(tokens_object, docnames(tokens_object) %in% crisis_doc_ids) |>
+    # Join multi-word seeds ("class action" -> "class_action") so they can be matched
+    tokens_compound(pattern = seed_dictionary)
   
   # DFM CREATION & CLEANING
   industry_stopwords <- c(
@@ -59,10 +61,18 @@ run_theme_seeded_lda <- function(tokens_object, classification_df, keywords_df) 
     dfm_trim(min_docfreq = 0.01, max_docfreq = 0.25, docfreq_type = "prop") 
   
   if(nfeat(dfm_tm) == 0) stop("DFM empty after trimming. Relax trim parameters.")
+
+  # Report seed words that are missing from the DFM (e.g. removed by trimming)
+  missing_seeds <- setdiff(gsub(" ", "_", unlist(seed_dictionary, use.names = FALSE)), featnames(dfm_tm))
+  if (length(missing_seeds) > 0) {
+    message("Seed words not in the DFM (ignored by the model): ",
+            paste(sort(missing_seeds), collapse = ", "))
+  }
   
   # RUN SEEDED LDA
   
   cat("Running seeded LDA with refined themes...\n")
+  set.seed(seed)
   slda_model <- textmodel_seededlda(
     dfm_tm,
     dictionary = seed_dictionary,

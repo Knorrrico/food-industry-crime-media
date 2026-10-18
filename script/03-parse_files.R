@@ -9,7 +9,7 @@ extract_elements <- function(article_txt) {
     line <- str_subset(lines, pattern)
     if (length(line) > 0) {
       # First match only, remove pattern and trim whitespace
-      return(str_remove(line[1], pattern) %>% str_trim())
+      return(str_remove(line[1], pattern) |> str_trim())
     } else {
       return(NA_character_)
     }
@@ -26,7 +26,7 @@ extract_elements <- function(article_txt) {
       tibble(
         headline = NA_character_, body = NA_character_, source = NA_character_,
         date = NA_character_, length = NA_character_, company = NA_character_,
-        industry = NA_character_, geographic = NA_character_
+        industry = NA_character_, geographic = NA_character_, subject = NA_character_
       )
     )
   }
@@ -38,14 +38,16 @@ extract_elements <- function(article_txt) {
   length   <- extract_meta_field(article_clean, "^Length:")
   
   # Find the body text boundaries
-  body_start_index <- which(tolower(article_clean) == "body")
+  # Use the first "Body" line only; an article may contain the word on its own line again
+  body_start_index <- which(tolower(article_clean) == "body")[1]
   # If "Body" is not found, assume it starts after the date line
-  if (length(body_start_index) == 0) {
+  if (is.na(body_start_index)) {
     body_start_index <- 3 
   }
   
   # End of body is marked by "Classification" or "Load-Date:"
-  class_index     <- which(article_clean == "Classification")
+  class_index     <- which(article_clean == "Classification")[1]
+  class_index     <- class_index[!is.na(class_index)]
   load_date_index <- grep("^Load-Date:", article_clean)
   
   # Find first occurrence of either marker

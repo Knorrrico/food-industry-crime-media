@@ -48,17 +48,20 @@ refine_dictionary_and_subset <- function(lemmatized_keywords_df, tokens_object, 
   
   # Filter the keyword data frame to remove unwanted terms
   crisis_df_filtered <- lemmatized_keywords_df |>
-    filter(!Keyword %in% keywords_to_remove)
+    filter(!Keyword %in% keywords_to_remove, !Keyword_Lemma %in% keywords_to_remove)
   
-  # Rebuild the dictionary from the filtered data frame
-  # This assumes your df has 'Main_Category' and 'Primary_Theme' columns
+  # Rebuild the dictionary from the lemmatized keywords, because the tokens are lemmatized too
+  # (requires 'Main_Category', 'Primary_Theme' and 'Keyword_Lemma' columns)
   crisis_list_filtered <- crisis_df_filtered |>
     split(f = crisis_df_filtered$Main_Category) |>
-    map(~ .x |> split(f = .x$Primary_Theme) |> map(~ .$Keyword))
+    map(~ .x |> split(f = .x$Primary_Theme) |> map(~ .$Keyword_Lemma))
   crisis_dict_filtered <- dictionary(crisis_list_filtered)
   
   # Identify document sets for each major theme
-  dfm_food <- dfm(tokens_object)
+  # Multi-word entries ("class action") only match after compounding the tokens
+  dfm_food <- tokens_object |>
+    tokens_compound(pattern = crisis_dict_filtered) |>
+    dfm()
   
   scandal_docnames <- dfm_select(dfm_food, pattern = crisis_dict_filtered["Scandal"]) |>
     (\(x) x[rowSums(x) > 0, ])() |>

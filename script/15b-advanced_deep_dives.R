@@ -65,8 +65,8 @@ ggsave("output/fig_deep_dive_shielding.png", p_shield, width = 12, height = 6)
 # Inspect top sources to categorize
 print(unique(analysis_df$source)[1:20])
 
-# DEFINE YOUR LISTS (User Input Required)
-# Example categorization - PLEASE ADJUST based on your actual source list
+# Manual classification of outlets by origin.
+# Only the outlets listed here enter the comparison; all others are dropped as "Other".
 sources_global_north <- c("Financial Times", "The Times", "The New York Times", 
                           "The Guardian", "Wall Street Journal", "Reuters", "Bloomberg")
 sources_global_south <- c("Times of India", "MINT", "Al Jazeera", "South China Morning Post", 
@@ -89,11 +89,6 @@ geo_topic <- geo_df |>
   filter(topic_label == "Organizational Deviance")
 
 print(geo_topic)
-
-# Analysis B: Sentiment Difference
-geo_sent <- geo_df |>
-  # Need sentiment score from Script 16 (or recalculate quickly here)
-  mutate(sent_dummy =  0.159) # Placeholder if Script 16 not loaded
 
 # Plot Comparison
 p_geo <- ggplot(geo_topic, aes(x = geo_origin, y = share, fill = geo_origin)) +

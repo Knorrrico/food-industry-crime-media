@@ -9,6 +9,8 @@ clean_articles_data <- function(articles_df) {
     mutate(doc_id = if_else(
       is.na(date),
       str_c("ART_NODATE_", temp_id),
+      # Note: "%Ym%d" (not "%Y%m%d") is kept on purpose, because the hand-coded
+      # gold standard refers to documents by these IDs
       str_c("ART_", format(date, "%Ym%d"), "_", temp_id)
     )) |>
     select(-temp_id)
@@ -30,8 +32,8 @@ preprocess_tokens <- function(corpus_obj, custom_stops = NULL) {
   # Lemmatize using the lexicon hash_lemmas table
   tokens_replace(
     toks,
-    pattern = hash_lemmas$token,
-    replacement = hash_lemmas$lemma
+    pattern = lexicon::hash_lemmas$token,
+    replacement = lexicon::hash_lemmas$lemma
   )
 }
 
@@ -73,15 +75,15 @@ create_lemmatized_dictionary <- function(keywords_df) {
   # Return a named list containing both objects
   return(list(
     dictionary = final_dictionary,
-    data_frame = crisis_df_lemma
+    dataframe = crisis_df_lemma
   ))
 }
 
 # Processes and samples a reference corpus from LC
 process_reference_corpus <- function(ref_texts_df, sample_size = 1000000) {
   
-  ref_corpus <- corpus(ref_texts_df, text_field = "full_text") |>
-    corpus_sample(size = sample_size)
+  ref_corpus <- corpus(ref_texts_df, text_field = "full_text")
+  ref_corpus <- corpus_sample(ref_corpus, size = min(sample_size, ndoc(ref_corpus)))
   
   ref_tokens <- preprocess_tokens(ref_corpus)
   

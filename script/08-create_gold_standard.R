@@ -1,7 +1,8 @@
 perform_interactive_coding <- function(corpus,
                                        sample_doc_ids,
                                        scandal_themes_list,
-                                       disaster_themes_list) {
+                                       disaster_themes_list,
+                                       save_path = NULL) {
   # Initialize an empty list to store results
   coding_results <- list()
   total_docs <- length(sample_doc_ids)
@@ -83,12 +84,18 @@ perform_interactive_coding <- function(corpus,
     
     # Store result if the document was not skipped
     if (!is.na(main_class) && main_class != "SKIP") {
-      coding_results[[current_doc_id]] <- tibble(
+      coded_row <- tibble(
         doc_id = current_doc_id,
         manual_class = main_class,
         manual_main_category = main_category,
         manual_primary_theme = primary_theme
       )
+      coding_results[[current_doc_id]] <- coded_row
+      
+      # Save progress after every article so a crash does not lose the session
+      if (!is.null(save_path)) {
+        write_csv(coded_row, save_path, append = file.exists(save_path))
+      }
     }
   }
   

@@ -7,7 +7,9 @@ crisis_doc_ids <- dictionary_classification |>
   filter(dict_class == "Crisis") |> 
   pull(doc_id)
 
-toks_crisis <- tokens_subset(main_corpus_processed$tokens, docnames(main_corpus_processed$tokens) %in% crisis_doc_ids)
+toks_crisis <- tokens_subset(main_corpus_processed$tokens, docnames(main_corpus_processed$tokens) %in% crisis_doc_ids) |>
+  # Join multi-word anchors such as "supply chain" -> "supply_chain"
+  tokens_compound(pattern = phrase("supply chain"))
 
 # FEATURE SELECTION 
 top_features <- names(topfeatures(dfm(toks_crisis), 60))
@@ -25,12 +27,17 @@ toks_select <- tokens_select(toks_crisis, pattern = network_features)
 fcm_crisis <- fcm(toks_select, context = "window", window = 10, count = "frequency", tri = FALSE)
 
 # NETWORK CONSTRUCTION
-# Convert to igraph object
-net <- fcm_select(fcm_crisis, pattern = network_features) |>
-  textplot_network(min_freq = 0.5, omit_isolated = TRUE)
+# Build the igraph object directly from the co-occurrence matrix
+# (textplot_network() returns a ggplot, which cannot be converted to igraph)
+fcm_net <- fcm_select(fcm_crisis, pattern = network_features)
 
-# Extract graph for custom plotting (textplot_network is basic, we want publication quality)
-g <- as.igraph(net)
+g <- graph_from_adjacency_matrix(
+  as.matrix(fcm_net), mode = "max", weighted = TRUE, diag = FALSE
+)
+
+# Keep the stronger half of the edges (as min_freq = 0.5 did) and drop isolated nodes
+g <- delete_edges(g, E(g)[weight < quantile(E(g)$weight, 0.5)])
+g <- delete_vertices(g, V(g)[degree(g) == 0])
 
 # CUSTOMIZATION 
 

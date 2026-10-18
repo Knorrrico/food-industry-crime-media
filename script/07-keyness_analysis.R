@@ -1,4 +1,4 @@
- # Corpus partitioning and keyness/collocation analysis
+# Corpus partitioning and keyness/collocation analysis
 prepare_corpus_subsets <- function(toks_all, toks_subset) {
   # Create a dfm from the full corpus
   dfm_all <- dfm(toks_all)
@@ -29,7 +29,7 @@ run_keyness <- function(target_dfm, reference_dfm, target_name, reference_name) 
   dfm_combined <- rbind(target_dfm, reference_dfm)
   
   # Calculate keyness, adding a frequency ratio with add-one smoothing
-  keyness_result <- textstat_keyness(dfm_combined, target = dfm_combined$corpus_group == "target") %>%
+  keyness_result <- textstat_keyness(dfm_combined, target = dfm_combined$corpus_group == "target") |>
     mutate(freq_ratio = (n_target + 1) / (n_reference + 1)) |> 
     arrange(desc(freq_ratio))
   
@@ -38,7 +38,7 @@ run_keyness <- function(target_dfm, reference_dfm, target_name, reference_name) 
   return(keyness_result)
 }
 
-# Identifie significant collocations within specified tokens object
+# Identify significant collocations within specified tokens object
 run_collocation_analysis <- function(toks_scandal, toks_disaster) {
   
   cat("\n--- Collocation Analysis ---\n")
