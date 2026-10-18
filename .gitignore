@@ -1,0 +1,16 @@
+# R / RStudio
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+.Rprofile.local
+
+# Data (not distributed, see README)
+data/
+
+# Generated output
+output/
+
+# OS files
+.DS_Store
+Thumbs.db
